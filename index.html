@@ -16,6 +16,7 @@ h1{font-size:18px;margin:0;letter-spacing:-.01em}h2{font-size:15px;margin:0 0 10
 .seg{display:inline-flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden;background:var(--card)}
 .seg button{border:0;background:none;color:var(--mu);padding:7px 14px;font:inherit;cursor:pointer}
 .seg button.on{background:var(--ac);color:var(--acx)}
+[hidden]{display:none!important}
 main{max-width:1100px;margin:0 auto;padding:0 18px 40px;display:grid;gap:16px}
 .cols{display:grid;gap:16px;grid-template-columns:1.2fr 1fr}
 @media(max-width:820px){.cols{grid-template-columns:1fr}}
@@ -100,18 +101,21 @@ const toast=m=>{const t=$("#toast");t.textContent=m;t.className="on";clearTimeou
 const isP=()=>location.hash==="#participant";
 
 /* ---------- results ---------- */
+const TRAITS=[["Technical Knowledge","Demonstrated strong technical mastery and accurate knowledge of the topic or system."],["Problem Solving","Diagnosed issues clearly and provided practical, workable solutions when problems came up."],["Clarity of Explanation","Explained technical steps and concepts in plain, easy-to-follow language without unnecessary jargon."],["Politeness & Respect","Treated participants with courtesy, respect, and a welcoming attitude at all times."],["Patience & Composure","Remained patient and calm when guiding participants through repeated questions or mistakes."],["Responsiveness","Responded promptly and attentively whenever participants needed assistance."],["Active Listening","Listened carefully to understand the exact issue before offering guidance or troubleshooting steps."],["Adaptability","Adjusted guidance to fit different participant skill levels and paces during the session."],["Proactiveness","Anticipated common bottlenecks and checked in proactively so participants did not fall behind."],["Overall Effectiveness","Overall, provided helpful, reliable, and positive technical support throughout the training."]];
 function calc(){
   const rs=S.responses.filter(r=>r.round===S.round);
-  const rows=(S.roundStaff||[]).map(s=>{const d=[0,0,0,0,0];let sum=0,n=0;
-    rs.forEach(r=>{const x=r.ratings[s.id];if(x){d[x.s-1]++;sum+=x.s;n++}});
-    return{id:s.id,name:s.name,role:s.role,n,avg:n?sum/n:0,d}});
-  const tn=rows.reduce((a,r)=>a+r.n,0),ts=rows.reduce((a,r)=>a+r.avg*r.n,0);
-  return{rows,rs,overall:tn?ts/tn:0,total:tn}}
+  const rows=(S.roundStaff||[]).map(s=>{const d=[0,0,0,0,0],ts=Array(10).fill(0);let n=0;
+    rs.forEach(r=>{const x=r.ratings[s.id];if(x&&x.t){n++;x.t.forEach((v,i)=>{d[v-1]++;ts[i]+=v})}});
+    const ta=ts.map(v=>n?v/n:0);
+    return{id:s.id,name:s.name,role:s.role,n,tot:n*10,avg:n?ta.reduce((a,b)=>a+b,0)/10:0,ta,d}});
+  const w=rows.filter(r=>r.n),wn=w.reduce((a,r)=>a+r.n,0);
+  const tall=TRAITS.map((_,i)=>wn?w.reduce((a,r)=>a+r.ta[i]*r.n,0)/wn:0);
+  return{rows,rs,tall,total:wn,overall:wn?tall.reduce((a,b)=>a+b,0)/10:0}}
 const pct=(c,n)=>n?Math.round(c/n*100):0;
 
 /* ---------- GM render ---------- */
 function render(){
-  const p=isP();$("#gm").hidden=p;$("#pt").hidden=!p;
+  const p=isP();$("#gm").hidden=p;$("#pt").hidden=!p;$(".seg").hidden=p;
   $("#vg").className=p?"":"on";$("#vp").className=p?"on":"";
   p?renderP():renderGM()}
 function renderGM(){
@@ -130,78 +134,98 @@ function renderGM(){
 function renderResults(){
   const el=$("#results");
   if(S.status!=="results"){el.innerHTML="";return}
-  const c=calc();
+  const c=calc(),f=v=>v?v.toFixed(2):"–";
   el.innerHTML=`<div class="card"><h2>Results dashboard · Round ${S.round}</h2>
-   <div class="kpi"><div><span class="mu">Overall average</span><b>${c.total?c.overall.toFixed(2):"–"}</b></div><div><span class="mu">Respondents</span><b>${c.rs.length}</b></div><div><span class="mu">Staff rated</span><b>${c.rows.length}</b></div></div>
+   <div class="kpi"><div><span class="mu">Overall average</span><b>${f(c.overall)}</b></div><div><span class="mu">Respondents</span><b>${c.rs.length}</b></div><div><span class="mu">Staff rated</span><b>${c.rows.length}</b></div></div>
    <div class="row" style="margin:14px 0"><button class="btn pri" data-a="png">Download chart (PNG)</button><button class="btn" data-a="csv1">Summary (CSV)</button><button class="btn" data-a="csv2">Raw responses (CSV)</button></div>
    <canvas id="cv" aria-label="Rating charts"></canvas>
-   <div class="tw" style="margin-top:14px"><table><thead><tr><th>Staff</th><th>Avg</th><th>n</th>${[1,2,3,4,5].map(i=>`<th>${i}★</th>`).join("")}</tr></thead><tbody>
-   ${c.rows.map(r=>`<tr><td><b>${esc(r.name)}</b> <span class="mu">${esc(r.role)}</span></td><td><b>${r.n?r.avg.toFixed(2):"–"}</b></td><td>${r.n}</td>${r.d.map(x=>`<td>${x} (${pct(x,r.n)}%)</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+   <h2 style="margin-top:18px">Score distribution (all 10 traits combined)</h2>
+   <div class="tw"><table><thead><tr><th>Staff</th><th>Overall</th><th>Respondents</th>${[1,2,3,4,5].map(i=>`<th>${i}★</th>`).join("")}</tr></thead><tbody>
+   ${c.rows.map(r=>`<tr><td><b>${esc(r.name)}</b> <span class="mu">${esc(r.role)}</span></td><td><b>${f(r.avg)}</b></td><td>${r.n}</td>${r.d.map(x=>`<td>${x} (${pct(x,r.tot)}%)</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+   <h2 style="margin-top:18px">Average by trait</h2>
+   <div class="tw"><table><thead><tr><th>Staff</th>${TRAITS.map((t,i)=>`<th title="${esc(t[0])}">T${i+1}</th>`).join("")}</tr></thead><tbody>
+   ${c.rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td>${r.ta.map(v=>`<td>${f(v)}</td>`).join("")}</tr>`).join("")}
+   <tr><td><b>All staff</b></td>${c.tall.map(v=>`<td><b>${f(v)}</b></td>`).join("")}</tr></tbody></table></div>
+   <p class="mu">${TRAITS.map((t,i)=>`T${i+1} ${esc(t[0])}`).join(", ")}</p></div>`;
   drawReport($("#cv"),c)}
 
 /* ---------- chart drawing (also used for PNG) ---------- */
 function drawReport(cv,c){
-  const n=c.rows.length,W=960,rh=34,H=96+34+n*rh+40+34+n*rh+54;cv.width=W;cv.height=H;
-  const g=cv.getContext("2d"),F="Sora,system-ui,sans-serif";
-  g.fillStyle="#fff";g.fillRect(0,0,W,H);g.fillStyle="#13202b";g.font=`700 22px ${F}`;g.fillText(`Staff rating results · Round ${S.round}`,28,40);
-  g.font=`400 13px ${F}`;g.fillStyle="#64707d";g.fillText(`${c.rs.length} respondents · overall average ${c.total?c.overall.toFixed(2):"–"} / 5 · ${new Date().toLocaleDateString()}`,28,62);
-  const lx=28,bx=230,bw=640;let y=96;
-  g.font=`600 15px ${F}`;g.fillStyle="#13202b";g.fillText("Average rating (1–5)",lx,y);y+=18;
-  g.strokeStyle="#e5e7eb";g.fillStyle="#64707d";g.font=`400 11px ${F}`;
+  const n=c.rows.length,W=960,rh=34,H=96+(18+n*rh+44)+(14+n*rh+22+40)+(12+22+(n+1)*rh+30)+130;cv.width=W;cv.height=H;
+  const g=cv.getContext("2d"),F="Sora,system-ui,sans-serif",ink="#13202b",mu="#64707d";
+  g.fillStyle="#fff";g.fillRect(0,0,W,H);g.fillStyle=ink;g.font=`700 22px ${F}`;g.fillText(`Staff rating results · Round ${S.round}`,28,40);
+  g.font=`400 13px ${F}`;g.fillStyle=mu;g.fillText(`${c.rs.length} respondents · overall average ${c.total?c.overall.toFixed(2):"–"} / 5 · ${new Date().toLocaleDateString()}`,28,62);
+  const lx=28,bx=230,bw=640,sec=(t,y)=>{g.font=`600 15px ${F}`;g.fillStyle=ink;g.fillText(t,lx,y)},lab=(t,y)=>{g.fillStyle=ink;g.font=`400 13px ${F}`;g.fillText(t.slice(0,26),lx,y)};
+  let y=96;sec("Overall average per staff (1–5)",y);y+=18;
+  g.strokeStyle="#e5e7eb";g.fillStyle=mu;g.font=`400 11px ${F}`;
   for(let i=0;i<=5;i++){const x=bx+bw*i/5;g.beginPath();g.moveTo(x,y);g.lineTo(x,y+n*rh);g.stroke();g.fillText(i,x-3,y+n*rh+14)}
-  c.rows.forEach((r,i)=>{const yy=y+i*rh;g.fillStyle="#13202b";g.font=`400 13px ${F}`;g.fillText(r.name.slice(0,26),lx,yy+21);
+  c.rows.forEach((r,i)=>{const yy=y+i*rh;lab(r.name,yy+21);
     g.fillStyle=COL[Math.max(0,Math.round(r.avg)-1)];g.fillRect(bx,yy+6,bw*r.avg/5,rh-14);
-    g.fillStyle="#13202b";g.font=`600 12px ${F}`;g.fillText(r.n?r.avg.toFixed(2):"–",bx+bw*r.avg/5+6,yy+21)});
-  y+=n*rh+44;
-  g.font=`600 15px ${F}`;g.fillStyle="#13202b";g.fillText("Score distribution (% of responses)",lx,y);y+=14;
-  c.rows.forEach((r,i)=>{const yy=y+i*rh;g.fillStyle="#13202b";g.font=`400 13px ${F}`;g.fillText(r.name.slice(0,26),lx,yy+21);
-    let x=bx;g.fillStyle="#eef0f3";g.fillRect(bx,yy+6,bw,rh-14);
-    r.d.forEach((v,k)=>{const w=r.n?bw*v/r.n:0;g.fillStyle=COL[k];g.fillRect(x,yy+6,w,rh-14);
-      if(w>34){g.fillStyle="#fff";g.font=`600 11px ${F}`;g.fillText(pct(v,r.n)+"%",x+w/2-10,yy+22)}x+=w})});
+    g.fillStyle=ink;g.font=`600 12px ${F}`;g.fillText(r.n?r.avg.toFixed(2):"–",bx+bw*r.avg/5+6,yy+21)});
+  y+=n*rh+44;sec("Score distribution (% of all trait ratings)",y);y+=14;
+  c.rows.forEach((r,i)=>{const yy=y+i*rh;lab(r.name,yy+21);let x=bx;g.fillStyle="#eef0f3";g.fillRect(bx,yy+6,bw,rh-14);
+    r.d.forEach((v,k)=>{const w=r.tot?bw*v/r.tot:0;g.fillStyle=COL[k];g.fillRect(x,yy+6,w,rh-14);
+      if(w>34){g.fillStyle="#fff";g.font=`600 11px ${F}`;g.fillText(pct(v,r.tot)+"%",x+w/2-10,yy+22)}x+=w})});
   y+=n*rh+22;
-  COL.forEach((col,k)=>{const x=bx+k*100;g.fillStyle=col;g.fillRect(x,y,12,12);g.fillStyle="#13202b";g.font=`400 12px ${F}`;g.fillText(`${k+1}${k==0?" (lowest)":k==4?" (highest)":""}`,x+18,y+11)})}
+  COL.forEach((col,k)=>{const x=bx+k*100;g.fillStyle=col;g.fillRect(x,y,12,12);g.fillStyle=ink;g.font=`400 12px ${F}`;g.fillText(`${k+1}${k==0?" (lowest)":k==4?" (highest)":""}`,x+18,y+11)});
+  y+=40;sec("Average score by trait",y);y+=12;
+  const cw=70;g.font=`600 11px ${F}`;g.fillStyle=mu;TRAITS.forEach((t,i)=>g.fillText("T"+(i+1),bx+i*cw+cw/2-8,y+10));y+=22;
+  c.rows.concat([{name:"All staff",ta:c.tall,n:c.total}]).forEach((r,i)=>{const yy=y+i*rh;lab(r.name,yy+21);
+    r.ta.forEach((v,k)=>{const x=bx+k*cw;g.fillStyle=r.n?COL[Math.max(0,Math.min(4,Math.round(v)-1))]:"#eef0f3";g.fillRect(x+1,yy+2,cw-2,rh-4);
+      g.fillStyle=r.n?"#fff":mu;g.font=`600 12px ${F}`;g.fillText(r.n?v.toFixed(1):"–",x+cw/2-9,yy+22)})});
+  y+=(n+1)*rh+30;g.font=`400 12px ${F}`;g.fillStyle=ink;
+  TRAITS.forEach((t,i)=>g.fillText(`T${i+1}  ${t[0]}`,lx+(i<5?0:460),y+(i%5)*20))}
 
 /* ---------- downloads ---------- */
 async function out(name,data){
   if(DL){try{await DL.save({filename:name,data});return}catch(e){if(e&&e.code==="declined")return}}
   try{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:"text/csv"}));const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}catch(e){toast("Downloads aren’t available in this view")}}
 const q=v=>`"${String(v).replace(/"/g,'""')}"`;
-function csvSummary(c){const h=["Staff","Role","Responses","Average","Count 1","Count 2","Count 3","Count 4","Count 5","% 1","% 2","% 3","% 4","% 5"];
-  const L=[h.join(",")];c.rows.forEach(r=>L.push([q(r.name),q(r.role),r.n,r.avg.toFixed(2),...r.d,...r.d.map(x=>pct(x,r.n))].join(",")));
-  L.push(["OVERALL","",c.total,c.overall.toFixed(2)].join(","));return L.join("\n")}
-function csvRaw(c){const L=["Round,Respondent,Staff,Score,Comment"];
-  c.rs.forEach((r,i)=>c.rows.forEach(s=>{const x=r.ratings[s.id];if(x)L.push([S.round,"R"+(i+1),q(s.name),x.s,q(x.c||"")].join(","))}));return L.join("\n")}
+const TH=TRAITS.map((t,i)=>q(`T${i+1} ${t[0]}`));
+function csvSummary(c){const L=[["Staff","Role","Respondents","Overall average"].map(q).concat(TH,[1,2,3,4,5].map(i=>q("Count "+i)),[1,2,3,4,5].map(i=>q("% "+i))).join(",")];
+  c.rows.forEach(r=>L.push([q(r.name),q(r.role),r.n,r.avg.toFixed(2),...r.ta.map(v=>v.toFixed(2)),...r.d,...r.d.map(x=>pct(x,r.tot))].join(",")));
+  L.push([q("ALL STAFF"),"",c.rs.length,c.overall.toFixed(2),...c.tall.map(v=>v.toFixed(2))].join(","));return L.join("\n")}
+function csvRaw(c){const L=[["Round","Respondent","Staff"].map(q).concat(TH,[q("Comment")]).join(",")];
+  c.rs.forEach((r,i)=>c.rows.forEach(s=>{const x=r.ratings[s.id];if(x&&x.t)L.push([S.round,"R"+(i+1),q(s.name),...x.t,q(x.c||"")].join(","))}));return L.join("\n")}
 
 /* ---------- simulate ---------- */
 const CM=["Clear explanations","Very responsive","Could communicate more","Great teamwork","Needs faster turnaround","Helpful and patient"];
 function simulate(k){const rs=S.roundStaff||[];if(!rs.length)return;
-  const bias={};rs.forEach(s=>bias[s.id]=2.6+Math.random()*1.9);
-  for(let i=0;i<k;i++){const ratings={};rs.forEach(s=>{const v=Math.max(1,Math.min(5,Math.round(bias[s.id]+(Math.random()+Math.random()-1)*1.6)));
-    ratings[s.id]={s:v,c:Math.random()<.2?CM[Math.floor(Math.random()*CM.length)]:""}});
+  const b={};rs.forEach(s=>b[s.id]=2.6+Math.random()*1.9);const to=TRAITS.map(()=>(Math.random()-.5)*.8);
+  for(let i=0;i<k;i++){const ratings={};rs.forEach(s=>{ratings[s.id]={t:TRAITS.map((_,j)=>Math.max(1,Math.min(5,Math.round(b[s.id]+to[j]+(Math.random()+Math.random()-1)*1.4)))),c:Math.random()<.2?CM[Math.floor(Math.random()*CM.length)]:""}});
     S.responses.push({round:S.round,token:"sim"+Math.random().toString(36).slice(2),ratings})}}
 
 /* ---------- participant ---------- */
+let pi=0,lsig="";
+const dr=id=>draft[id]||(draft[id]={t:Array(10).fill(0),c:""}),sdone=id=>dr(id).t.every(v=>v);
+function updBar(){const rs=S.roundStaff||[];if(!rs[pi]||!$("#nx"))return;const last=pi===rs.length-1,nx=$("#nx");
+  $("#pgt").textContent=`${rs.reduce((a,x)=>a+dr(x.id).t.filter(v=>v).length,0)} of ${rs.length*10} answered`;
+  nx.textContent=last?"Submit ratings":"Next";nx.dataset.a=last?"submit":"next";
+  nx.disabled=last?!rs.every(x=>sdone(x.id)):!sdone(rs[pi].id);$("#bk").disabled=pi===0}
 function renderP(){
   const el=$("#pt"),done=S.responses.some(r=>r.token===tok&&r.round===S.round),rs=S.roundStaff||[];
-  if(S.status==="waiting"){el.innerHTML=`<div class="card center p"><div class="big">⏳</div><h2>Please wait</h2><p>Rating is currently closed. Please wait for the Game Master to open the session.</p></div>`;return}
+  const sig=S.status+S.round+done+rs.length;if(sig===lsig&&el.innerHTML)return;lsig=sig;
+  if(S.status==="waiting"){el.innerHTML=`<div class="card center p"><div class="big">⏳</div><h2>Waiting for the host</h2><p>Waiting for the host to open the rating portal. Please keep this page open.</p></div>`;return}
   if(S.status==="results"){el.innerHTML=`<div class="card center p"><div class="big">🙏</div><h2>Rating has closed</h2><p>Thank you for taking part. The Game Master is sharing the results.</p></div>`;return}
   if(done){el.innerHTML=`<div class="card center p"><div class="big">✅</div><h2>Thanks, your ratings are in</h2><p class="mu">Each device can submit once per round.</p><button class="btn" data-a="newtok">Test as a new participant</button></div>`;return}
-  const k=rs.filter(s=>draft[s.id]&&draft[s.id].s).length;
-  el.innerHTML=`<div class="p"><div><h2>Rate the technical team</h2><p class="mu" style="margin:0">Tap 1 (lowest) to 5 (highest) for each person.</p></div>
-  ${rs.map(s=>{const d=draft[s.id]||{};return`<div class="card"><b>${esc(s.name)}</b><div class="mu">${esc(s.role)}</div>
-   <div class="rate" role="group" aria-label="Rating for ${esc(s.name)}">${[1,2,3,4,5].map(v=>`<button data-a="rate" data-id="${s.id}" data-v="${v}" class="${d.s===v?"on":""}" aria-pressed="${d.s===v}">${v}</button>`).join("")}</div>
-   <div class="cap"><span>1 Lowest</span><span>5 Highest</span></div>
-   <input type="text" data-cm="${s.id}" placeholder="Optional comment" maxlength="140" value="${esc(d.c||"")}" style="margin-top:8px" aria-label="Comment for ${esc(s.name)}"></div>`}).join("")}</div>
-  <div class="bar"><div><span class="mu" style="flex:1">${k} of ${rs.length} rated</span><button class="btn pri" data-a="submit" ${k===rs.length?"":"disabled"}>Submit ratings</button></div></div>`}
+  if(pi>=rs.length)pi=0;const s=rs[pi],d=dr(s.id);
+  el.innerHTML=`<div class="p"><div><div class="mu">Staff ${pi+1} of ${rs.length}</div><h2 style="font-size:20px;margin:2px 0">${esc(s.name)}</h2><div class="mu">${esc(s.role)}</div><p class="mu" style="margin:8px 0 0">Rate each statement from 1 (lowest) to 5 (highest).</p></div>
+  ${TRAITS.map((t,i)=>`<div class="card"><b>${i+1}. ${esc(t[0])}</b><div class="mu">${esc(t[1])}</div>
+   <div class="rate" role="group" aria-label="${esc(t[0])}">${[1,2,3,4,5].map(v=>`<button data-a="rate" data-i="${i}" data-v="${v}" class="${d.t[i]===v?"on":""}" aria-pressed="${d.t[i]===v}">${v}</button>`).join("")}</div>
+   <div class="cap"><span>1 Lowest</span><span>5 Highest</span></div></div>`).join("")}
+  <div class="card"><label class="mu" for="cmt">Comment about ${esc(s.name)} (optional)</label><input type="text" id="cmt" data-cm="${s.id}" maxlength="140" value="${esc(d.c||"")}" style="margin-top:6px"></div></div>
+  <div class="bar"><div><button class="btn" id="bk" data-a="back">Back</button><span class="mu" id="pgt" style="flex:1;text-align:center"></span><button class="btn pri" id="nx" data-a="next">Next</button></div></div>`;
+  updBar()}
 
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;
-  if(a==="rate"){draft[id]=Object.assign(draft[id]||{},{s:+b.dataset.v});renderP();return}
+  if(a==="rate"){const s=(S.roundStaff||[])[pi],d=dr(s.id),v=+b.dataset.v;d.t[+b.dataset.i]=v;b.parentNode.querySelectorAll("button").forEach(x=>{const on=+x.dataset.v===v;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)});updBar();return}
+  if(a==="next"||a==="back"){pi+=a==="next"?1:-1;lsig="";renderP();scrollTo(0,0);return}
   if(a==="submit"){S=load()||S;const rs=S.roundStaff||[];if(S.status!=="open"||S.responses.some(r=>r.token===tok&&r.round===S.round)){save();return}
-    const ratings={};rs.forEach(s=>{if(draft[s.id]&&draft[s.id].s)ratings[s.id]={s:draft[s.id].s,c:draft[s.id].c||""}});
-    S.responses.push({round:S.round,token:tok,ratings});draft={};save();return}
-  if(a==="newtok"){tok="t"+Math.random().toString(36).slice(2);try{localStorage.setItem(TK,tok)}catch(e){}draft={};renderP();return}
+    const ratings={};rs.forEach(s=>{const d=dr(s.id);if(d.t.every(v=>v))ratings[s.id]={t:d.t.slice(),c:d.c||""}});
+    S.responses.push({round:S.round,token:tok,ratings});draft={};pi=0;lsig="";save();scrollTo(0,0);return}
+  if(a==="newtok"){tok="t"+Math.random().toString(36).slice(2);try{localStorage.setItem(TK,tok)}catch(e){}draft={};pi=0;lsig="";renderP();return}
   if(a==="samples"){if(S.status==="open")return toast("Close rating first");S.staff=SAMPLE.map((p,i)=>({id:"s"+i,name:p[0],role:p[1],active:i<6}))}
   else if(a==="all"||a==="none"){if(S.status==="open")return;S.staff.forEach(s=>s.active=a==="all")}
   else if(a==="del"){S.staff=S.staff.filter(s=>s.id!==id)}
