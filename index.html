@@ -200,7 +200,7 @@ let pi=0,lsig="";
 const dr=id=>draft[id]||(draft[id]={t:Array(10).fill(0),c:""}),sdone=id=>dr(id).t.every(v=>v);
 function updBar(){const rs=S.roundStaff||[];if(!rs[pi]||!$("#nx"))return;const last=pi===rs.length-1,nx=$("#nx");
   $("#pgt").textContent=`${rs.reduce((a,x)=>a+dr(x.id).t.filter(v=>v).length,0)} of ${rs.length*10} answered`;
-  nx.textContent=last?"Submit ratings":"Next";nx.dataset.a=last?"submit":"next";
+  nx.textContent=last?"Submit ratings":"Next";nx.dataset.a=last?"submit":"pnext";
   nx.disabled=last?!rs.every(x=>sdone(x.id)):!sdone(rs[pi].id);$("#bk").disabled=pi===0}
 function renderP(){
   const el=$("#pt"),done=S.responses.some(r=>r.token===tok&&r.round===S.round),rs=S.roundStaff||[];
@@ -214,14 +214,14 @@ function renderP(){
    <div class="rate" role="group" aria-label="${esc(t[0])}">${[1,2,3,4,5].map(v=>`<button data-a="rate" data-i="${i}" data-v="${v}" class="${d.t[i]===v?"on":""}" aria-pressed="${d.t[i]===v}">${v}</button>`).join("")}</div>
    <div class="cap"><span>1 Lowest</span><span>5 Highest</span></div></div>`).join("")}
   <div class="card"><label class="mu" for="cmt">Comment about ${esc(s.name)} (optional)</label><input type="text" id="cmt" data-cm="${s.id}" maxlength="140" value="${esc(d.c||"")}" style="margin-top:6px"></div></div>
-  <div class="bar"><div><button class="btn" id="bk" data-a="back">Back</button><span class="mu" id="pgt" style="flex:1;text-align:center"></span><button class="btn pri" id="nx" data-a="next">Next</button></div></div>`;
+  <div class="bar"><div><button class="btn" id="bk" data-a="pback">Back</button><span class="mu" id="pgt" style="flex:1;text-align:center"></span><button class="btn pri" id="nx" data-a="pnext">Next</button></div></div>`;
   updBar()}
 
 /* ---------- events ---------- */
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==="rate"){const s=(S.roundStaff||[])[pi],d=dr(s.id),v=+b.dataset.v;d.t[+b.dataset.i]=v;b.parentNode.querySelectorAll("button").forEach(x=>{const on=+x.dataset.v===v;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)});updBar();return}
-  if(a==="next"||a==="back"){pi+=a==="next"?1:-1;lsig="";renderP();scrollTo(0,0);return}
+  if(a==="pnext"||a==="pback"){pi+=a==="pnext"?1:-1;lsig="";renderP();scrollTo(0,0);return}
   if(a==="submit"){S=load()||S;const rs=S.roundStaff||[];if(S.status!=="open"||S.responses.some(r=>r.token===tok&&r.round===S.round)){save();return}
     const ratings={};rs.forEach(s=>{const d=dr(s.id);if(d.t.every(v=>v))ratings[s.id]={t:d.t.slice(),c:d.c||""}});
     S.responses.push({round:S.round,token:tok,ratings});draft={};pi=0;lsig="";save();scrollTo(0,0);return}
