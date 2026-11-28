@@ -254,7 +254,7 @@ document.addEventListener("click",e=>{
   else if(a==="rmph"){const s=S.staff.find(x=>x.id===id);delete s.pv;save({removePhoto:id});return}
   else if(a==="del"){S.staff=S.staff.filter(s=>s.id!==id)}
   else if(a==="edit"){const s=S.staff.find(x=>x.id===id),n=prompt("Name",s.name);if(n===null)return;const r=prompt("Role",s.role);s.name=n.trim()||s.name;if(r!==null)s.role=r.trim()}
-  else if(a==="open"){S.roundStaff=S.staff.filter(s=>s.active).map(s=>({id:s.id,name:s.name,role:s.role}));S.status="open"}
+  else if(a==="open"){S.roundStaff=S.staff.filter(s=>s.active).map(s=>({id:s.id,name:s.name,role:s.role,pv:s.pv}));S.status="open"}
   else if(a==="close"){S.status="results"}
   else if(a==="next"){S.round++;S.responses=[];S.roundStaff=[];S.status="waiting";save({resetResponses:true});return}
   else if(a==="sim"){const k=S.responses.length;simulate(10);save({addResponses:S.responses.slice(k)});return}
