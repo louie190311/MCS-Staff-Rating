@@ -88,17 +88,18 @@ const KEY="srp_state",TK="srp_tok",SAMPLE=[["Alex Rivera","Network Engineer"],["
 const COL=["#dc2626","#f59e0b","#eab308","#65a30d","#0f766e"],LBL=["Lowest","","","","Highest"];
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const seed=()=>({staff:SAMPLE.map((p,i)=>({id:"s"+i,name:p[0],role:p[1],active:i<6})),status:"waiting",round:1,roundStaff:[],responses:[]});
-let S=seed(),busy=0,last="",locked=0,pinTry=0,pin=(()=>{try{return sessionStorage.getItem("srp_pin")||""}catch(e){return ""}})();
+let lerr="",net=1,S=seed(),busy=0,last="",locked=0,pinTry=0,pin=(()=>{try{return sessionStorage.getItem("srp_pin")||""}catch(e){return ""}})();
 async function api(path,opt={}){const r=await fetch(path,Object.assign({headers:{"Content-Type":"application/json","x-gm-pin":pin}},opt,opt.body?{body:JSON.stringify(opt.body)}:{}));
   if(r.status===401)throw new Error("pin");if(!r.ok)throw new Error(await r.text());return r.json()}
 function save(extra){render();if(isP())return;busy++;
   api("/api/gm",{method:"POST",body:Object.assign({staff:S.staff,status:S.status,round:S.round,roundStaff:S.roundStaff},extra||{})}).catch(()=>toast("Couldn’t reach the server")).finally(()=>busy--)}
 async function poll(){
   try{
-    if(isP()){const j=await api("/api/public?token="+encodeURIComponent(tok));S.status=j.status;S.round=j.round;S.roundStaff=j.roundStaff;S.responses=j.done?[{round:j.round,token:tok}]:[];render();return}
+    if(isP()){const j=await api("/api/public?token="+encodeURIComponent(tok));S.status=j.status;S.round=j.round;S.roundStaff=j.roundStaff;S.responses=j.done?[{round:j.round,token:tok}]:[];net=1;render();return}
     if(busy||locked)return;
-    const j=await api("/api/gm"),k=JSON.stringify(j);if(k!==last){last=k;S=j;render()}
+    const j=await api("/api/gm"),k=JSON.stringify(j),was=net;net=1;if(k!==last||!was){last=k;S=j;render()}
   }catch(e){
+    if(e.message!=="pin"){const was=net;net=0;lerr=String(e.message).slice(0,80);if(was)render()}
     if(e.message==="pin"&&!isP()){const v=prompt(pinTry++?"Wrong PIN. Enter the GM PIN":"Enter the GM PIN");if(v===null){locked=1;toast("GM view locked. Refresh to try again");return}pin=v;try{sessionStorage.setItem("srp_pin",pin)}catch(x){}}
   }}
 let tok;try{tok=localStorage.getItem(TK)}catch(e){}
@@ -137,7 +138,7 @@ function renderGM(){
   <div class="row">
    ${open?`<button class="btn pri" data-a="close">Close rating &amp; show results</button>`:S.status==="waiting"?`<button class="btn pri" data-a="open" ${act?"":"disabled"}>Open rating</button>`:`<button class="btn pri" data-a="next">Start new round</button>`}
    <button class="btn" data-a="sim" ${open?"":"disabled"}>Simulate 10 responses</button>
-   <button class="btn" data-a="clr" ${rs&&open?"":"disabled"}>Clear responses</button></div>`;
+   <button class="btn" data-a="clr" ${rs&&open?"":"disabled"}>Clear responses</button></div><p class="mu" style="margin:10px 0 0">${net?"✅ Server connected":"⚠️ Server not reachable. Deploy as a Render Web Service."}</p>`;
   renderResults()}
 function renderResults(){
   const el=$("#results");
@@ -212,8 +213,8 @@ function updBar(){const rs=S.roundStaff||[];if(!rs[pi]||!$("#nx"))return;const l
   nx.disabled=last?!rs.every(x=>sdone(x.id)):!sdone(rs[pi].id);$("#bk").disabled=pi===0}
 function renderP(){
   const el=$("#pt"),done=S.responses.some(r=>r.token===tok&&r.round===S.round),rs=S.roundStaff||[];
-  const sig=S.status+S.round+done+rs.length;if(sig===lsig&&el.innerHTML)return;lsig=sig;
-  if(S.status==="waiting"){el.innerHTML=`<div class="card center p"><div class="big">⏳</div><h2>Waiting for the host</h2><p>Waiting for the host to open the rating portal. Please keep this page open.</p></div>`;return}
+  const sig=S.status+S.round+done+rs.length+(S.status==="waiting"?net:"");if(sig===lsig&&el.innerHTML)return;lsig=sig;
+  if(S.status==="waiting"){el.innerHTML=`<div class="card center p"><div class="big">⏳</div>${net?`<h2>Waiting for the host</h2><p>Waiting for the host to open the rating portal. Please keep this page open.</p>`:`<h2>Can’t reach the server</h2><p>Couldn’t connect to the rating portal. Retrying… If this keeps happening, tell the host.</p><p class="mu">Details: ${esc(lerr)}</p>`}</div>`;return}
   if(S.status==="results"){el.innerHTML=`<div class="card center p"><div class="big">🙏</div><h2>Rating has closed</h2><p>Thank you for taking part. The Game Master is sharing the results.</p></div>`;return}
   if(done){el.innerHTML=`<div class="card center p"><div class="big">✅</div><h2>Thanks, your ratings are in</h2><p class="mu">Each device can submit once per round.</p><button class="btn" data-a="newtok">Test as a new participant</button></div>`;return}
   if(pi>=rs.length)pi=0;const s=rs[pi],d=dr(s.id);
