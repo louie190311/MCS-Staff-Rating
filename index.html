@@ -75,10 +75,11 @@ th,td{padding:7px 8px;border-bottom:1px solid var(--bd);text-align:left;white-sp
   </div>
  </div>
  <div id="results"></div>
- <div class="card how"><h2>How syncing works in this prototype</h2>
-  <p><b>Prototype:</b> the GM view and Participant view share one state object saved in <code>localStorage</code>. Changes are announced with a <code>BroadcastChannel</code> (and the <code>storage</code> event as a fallback), so two tabs or windows in the <b>same browser</b> update instantly. Open the GM view in one tab and the participant link in another to test live.</p>
-  <p><b>Limit:</b> a phone that scans the QR code has its own separate browser storage, so it can’t see the GM’s state or send ratings back. Use "Simulate responses" for solo demos.</p>
-  <p><b>For real multi-device training:</b> replace <code>load()</code>/<code>save()</code> with a shared backend. Easiest options: <b>Firebase Realtime Database / Firestore</b> or <b>Supabase</b> (Postgres + Realtime). Keep a <code>session</code> row (status, round, active staff) that participants subscribe to, and a <code>responses</code> table (round, device token, staff id, score, comment). Enforce one response per token per round with a unique constraint. A small Node WebSocket server or REST API with polling every 2–3 seconds also works. Then point the QR code at the hosted participant URL.</p></div>
+ <div class="card how"><h2>How live syncing works</h2>
+  <p>The page talks to a small Node server (<code>server.js</code>) that keeps the live session in memory: status, round, active staff, and all responses. The GM view and every participant phone poll it every 2 seconds, so when the GM opens rating, phones switch from the waiting screen to the survey within a couple of seconds.</p>
+  <p><b>GM access:</b> the GM view asks for a PIN (set with the <code>GM_PIN</code> environment variable on the server). Participants only use the <code>#participant</code> link from the QR code and never need it.</p>
+  <p><b>Duplicates:</b> each device has a token and the server accepts one submission per token per round.</p>
+  <p><b>Limits:</b> data lives in server memory, so a restart or redeploy clears it; download your CSV and PNG after each round. Render’s free tier sleeps after ~15 minutes idle, so open the GM page a minute before the session. For permanent storage, swap the in-memory object for Firebase or Supabase.</p></div>
 </main>
 <main id="pt"></main>
 <div id="toast" role="status"></div>
@@ -87,12 +88,19 @@ const KEY="srp_state",TK="srp_tok",SAMPLE=[["Alex Rivera","Network Engineer"],["
 const COL=["#dc2626","#f59e0b","#eab308","#65a30d","#0f766e"],LBL=["Lowest","","","","Highest"];
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const seed=()=>({staff:SAMPLE.map((p,i)=>({id:"s"+i,name:p[0],role:p[1],active:i<6})),status:"waiting",round:1,roundStaff:[],responses:[]});
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.staff)return s}catch(e){}return null}
-let S=load()||seed(),mem=S;
-const bc="BroadcastChannel" in window?new BroadcastChannel("srp"):null;
-function save(){mem=S;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}try{bc&&bc.postMessage(1)}catch(e){}render()}
-function sync(){const s=load();if(s){S=s;render()}}
-if(bc)bc.onmessage=sync;addEventListener("storage",e=>{if(e.key===KEY)sync()});
+let S=seed(),busy=0,last="",locked=0,pinTry=0,pin=(()=>{try{return sessionStorage.getItem("srp_pin")||""}catch(e){return ""}})();
+async function api(path,opt={}){const r=await fetch(path,Object.assign({headers:{"Content-Type":"application/json","x-gm-pin":pin}},opt,opt.body?{body:JSON.stringify(opt.body)}:{}));
+  if(r.status===401)throw new Error("pin");if(!r.ok)throw new Error(await r.text());return r.json()}
+function save(extra){render();if(isP())return;busy++;
+  api("/api/gm",{method:"POST",body:Object.assign({staff:S.staff,status:S.status,round:S.round,roundStaff:S.roundStaff},extra||{})}).catch(()=>toast("Couldn’t reach the server")).finally(()=>busy--)}
+async function poll(){
+  try{
+    if(isP()){const j=await api("/api/public?token="+encodeURIComponent(tok));S.status=j.status;S.round=j.round;S.roundStaff=j.roundStaff;S.responses=j.done?[{round:j.round,token:tok}]:[];render();return}
+    if(busy||locked)return;
+    const j=await api("/api/gm"),k=JSON.stringify(j);if(k!==last){last=k;S=j;render()}
+  }catch(e){
+    if(e.message==="pin"&&!isP()){const v=prompt(pinTry++?"Wrong PIN. Enter the GM PIN":"Enter the GM PIN");if(v===null){locked=1;toast("GM view locked. Refresh to try again");return}pin=v;try{sessionStorage.setItem("srp_pin",pin)}catch(x){}}
+  }}
 let tok;try{tok=localStorage.getItem(TK)}catch(e){}
 if(!tok){tok="t"+Math.random().toString(36).slice(2);try{localStorage.setItem(TK,tok)}catch(e){}}
 let draft={},DL=null,link="";
@@ -222,19 +230,18 @@ document.addEventListener("click",e=>{
   const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==="rate"){const s=(S.roundStaff||[])[pi],d=dr(s.id),v=+b.dataset.v;d.t[+b.dataset.i]=v;b.parentNode.querySelectorAll("button").forEach(x=>{const on=+x.dataset.v===v;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)});updBar();return}
   if(a==="pnext"||a==="pback"){pi+=a==="pnext"?1:-1;lsig="";renderP();scrollTo(0,0);return}
-  if(a==="submit"){S=load()||S;const rs=S.roundStaff||[];if(S.status!=="open"||S.responses.some(r=>r.token===tok&&r.round===S.round)){save();return}
-    const ratings={};rs.forEach(s=>{const d=dr(s.id);if(d.t.every(v=>v))ratings[s.id]={t:d.t.slice(),c:d.c||""}});
-    S.responses.push({round:S.round,token:tok,ratings});draft={};pi=0;lsig="";save();scrollTo(0,0);return}
-  if(a==="newtok"){tok="t"+Math.random().toString(36).slice(2);try{localStorage.setItem(TK,tok)}catch(e){}draft={};pi=0;lsig="";renderP();return}
+  if(a==="submit"){const ratings={};(S.roundStaff||[]).forEach(s=>{const d=dr(s.id);ratings[s.id]={t:d.t.slice(),c:d.c||""}});b.disabled=true;
+    api("/api/submit",{method:"POST",body:{token:tok,ratings}}).then(()=>{draft={};pi=0;lsig="";S.responses=[{round:S.round,token:tok}];render();scrollTo(0,0)}).catch(e=>{toast("Couldn’t submit: "+e.message);b.disabled=false});return}
+  if(a==="newtok"){tok="t"+Math.random().toString(36).slice(2);try{localStorage.setItem(TK,tok)}catch(e){}draft={};pi=0;lsig="";S.responses=[];renderP();poll();return}
   if(a==="samples"){if(S.status==="open")return toast("Close rating first");S.staff=SAMPLE.map((p,i)=>({id:"s"+i,name:p[0],role:p[1],active:i<6}))}
   else if(a==="all"||a==="none"){if(S.status==="open")return;S.staff.forEach(s=>s.active=a==="all")}
   else if(a==="del"){S.staff=S.staff.filter(s=>s.id!==id)}
   else if(a==="edit"){const s=S.staff.find(x=>x.id===id),n=prompt("Name",s.name);if(n===null)return;const r=prompt("Role",s.role);s.name=n.trim()||s.name;if(r!==null)s.role=r.trim()}
   else if(a==="open"){S.roundStaff=S.staff.filter(s=>s.active).map(s=>({id:s.id,name:s.name,role:s.role}));S.status="open"}
   else if(a==="close"){S.status="results"}
-  else if(a==="next"){S.round++;S.responses=[];S.roundStaff=[];S.status="waiting"}
-  else if(a==="sim"){simulate(10)}
-  else if(a==="clr"){S.responses=S.responses.filter(r=>r.round!==S.round)}
+  else if(a==="next"){S.round++;S.responses=[];S.roundStaff=[];S.status="waiting";save({resetResponses:true});return}
+  else if(a==="sim"){const k=S.responses.length;simulate(10);save({addResponses:S.responses.slice(k)});return}
+  else if(a==="clr"){S.responses=[];save({resetResponses:true});return}
   else if(a==="copy"){try{navigator.clipboard.writeText($("#link").value).then(()=>toast("Link copied"),()=>{$("#link").select();toast("Press Ctrl+C to copy")})}catch(x){$("#link").select()}return}
   else if(a==="openp"){window.open($("#link").value,"_blank");return}
   else if(a==="png"){const cv=$("#cv");cv.toBlob(bl=>out(`staff-ratings-round-${S.round}.png`,bl));return}
@@ -247,9 +254,9 @@ $("#add").addEventListener("submit",e=>{e.preventDefault();const n=$("#an").valu
   if(S.status==="open")return toast("Close rating first");if(S.staff.length>=20)return toast("Roster is full (20 max)");
   S.staff.push({id:"s"+Date.now().toString(36),name:n,role:$("#ar").value.trim()||"Technical Staff",active:true});$("#an").value="";$("#ar").value="";save()});
 $("#vg").onclick=()=>{location.hash="gm"};$("#vp").onclick=()=>{location.hash="participant"};
-addEventListener("hashchange",render);
+addEventListener("hashchange",()=>{lsig="";render();poll()});
 function qr(){const t=$("#link").value,el=$("#qr");el.innerHTML="";
   if(typeof QRCode==="function")new QRCode(el,{text:t,width:176,height:176,colorDark:"#13202b",colorLight:"#ffffff"});else el.textContent="QR library unavailable"}
 $("#link").value=location.href.split("#")[0]+"#participant";$("#link").addEventListener("change",qr);
-qr();render();
+qr();render();poll();setInterval(poll,2000);
 </script></body></html>
