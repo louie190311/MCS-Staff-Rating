@@ -16,6 +16,7 @@ http.createServer(async(req,res)=>{
     if(S.responses.some(r=>r.token===b.token&&r.round===S.round))return send(res,200,{ok:true,dup:true});
     const ratings={};
     for(const s of S.roundStaff){const x=b.ratings&&b.ratings[s.id];
+      if(x&&x.na===true){ratings[s.id]={na:true};continue}
       if(!x||!Array.isArray(x.t)||x.t.length!==10||!x.t.every(v=>Number.isInteger(v)&&v>=1&&v<=5))return send(res,400,"Incomplete ratings");
       ratings[s.id]={t:x.t,c:String(x.c||"").slice(0,140)}}
     S.responses.push({round:S.round,token:b.token,ratings});return send(res,200,{ok:true})}

@@ -25,7 +25,7 @@ button,input,textarea{font:inherit;color:inherit}
 .btn{border:1px solid var(--bd);background:var(--card);border-radius:9px;padding:8px 13px;cursor:pointer}
 .btn:hover{border-color:var(--ac)}.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .btn.pri{background:var(--ac);color:var(--acx);border-color:var(--ac);font-weight:600}
-.btn.dng{color:#dc2626}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.dng{color:#dc2626}.btn.na{width:100%;padding:11px}.btn.na.on{background:var(--wab);color:var(--wa);border-color:var(--wa);font-weight:600}.btn:disabled{opacity:.45;cursor:not-allowed}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 input[type=text],textarea{border:1px solid var(--bd);background:var(--bg);border-radius:9px;padding:8px 10px;width:100%}
 .badge{display:inline-block;border-radius:999px;padding:4px 12px;font-weight:600;font-size:13px}
@@ -125,10 +125,10 @@ const isP=()=>location.hash==="#participant";
 const TRAITS=[["Technical Knowledge","Demonstrated strong technical mastery and accurate knowledge of the topic or system."],["Problem Solving","Diagnosed issues clearly and provided practical, workable solutions when problems came up."],["Clarity of Explanation","Explained technical steps and concepts in plain, easy-to-follow language without unnecessary jargon."],["Politeness & Respect","Treated participants with courtesy, respect, and a welcoming attitude at all times."],["Patience & Composure","Remained patient and calm when guiding participants through repeated questions or mistakes."],["Responsiveness","Responded promptly and attentively whenever participants needed assistance."],["Active Listening","Listened carefully to understand the exact issue before offering guidance or troubleshooting steps."],["Adaptability","Adjusted guidance to fit different participant skill levels and paces during the session."],["Proactiveness","Anticipated common bottlenecks and checked in proactively so participants did not fall behind."],["Overall Effectiveness","Overall, provided helpful, reliable, and positive technical support throughout the training."]];
 function calc(){
   const rs=S.responses.filter(r=>r.round===S.round);
-  const rows=(S.roundStaff||[]).map(s=>{const d=[0,0,0,0,0],ts=Array(10).fill(0);let n=0;
-    rs.forEach(r=>{const x=r.ratings[s.id];if(x&&x.t){n++;x.t.forEach((v,i)=>{d[v-1]++;ts[i]+=v})}});
+  const rows=(S.roundStaff||[]).map(s=>{const d=[0,0,0,0,0],ts=Array(10).fill(0);let n=0,na=0;
+    rs.forEach(r=>{const x=r.ratings[s.id];if(x&&x.t){n++;x.t.forEach((v,i)=>{d[v-1]++;ts[i]+=v})}else if(x&&x.na)na++});
     const ta=ts.map(v=>n?v/n:0);
-    return{id:s.id,name:s.name,role:s.role,n,tot:n*10,avg:n?ta.reduce((a,b)=>a+b,0)/10:0,ta,d}});
+    return{id:s.id,name:s.name,role:s.role,n,na,tot:n*10,avg:n?ta.reduce((a,b)=>a+b,0)/10:0,ta,d}});
   rows.sort((a,b)=>b.avg-a.avg||b.n-a.n||a.name.localeCompare(b.name));
   rows.forEach((r,i)=>r.rank=i&&r.avg.toFixed(2)===rows[i-1].avg.toFixed(2)?rows[i-1].rank:i+1);
   const w=rows.filter(r=>r.n),wn=w.reduce((a,r)=>a+r.n,0);
@@ -163,8 +163,8 @@ function renderResults(){
    <div class="row" style="margin:14px 0"><button class="btn pri" data-a="png">Download chart (PNG)</button><button class="btn" data-a="csv1">Summary (CSV)</button><button class="btn" data-a="csv2">Raw responses (CSV)</button></div>
    <canvas id="cv" aria-label="Rating charts"></canvas>
    <h2 style="margin-top:18px">Ranking &amp; score distribution (highest first)</h2>
-   <div class="tw"><table><thead><tr><th>Staff</th><th>Overall</th><th>Respondents</th>${[1,2,3,4,5].map(i=>`<th>${i}★</th>`).join("")}</tr></thead><tbody>
-   ${c.rows.map(r=>`<tr><td><b>${r.rank}. ${esc(r.name)}</b> <span class="mu">${esc(r.role)}</span></td><td><b>${f(r.avg)}</b></td><td>${r.n}</td>${r.d.map(x=>`<td>${x} (${pct(x,r.tot)}%)</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+   <div class="tw"><table><thead><tr><th>Staff</th><th>Overall</th><th>Rated by</th><th>Did not assist</th>${[1,2,3,4,5].map(i=>`<th>${i}★</th>`).join("")}</tr></thead><tbody>
+   ${c.rows.map(r=>`<tr><td><b>${r.rank}. ${esc(r.name)}</b> <span class="mu">${esc(r.role)}</span></td><td><b>${f(r.avg)}</b></td><td>${r.n}</td><td>${r.na}</td>${r.d.map(x=>`<td>${x} (${pct(x,r.tot)}%)</td>`).join("")}</tr>`).join("")}</tbody></table></div>
    <h2 style="margin-top:18px">Average by trait</h2>
    <div class="tw"><table><thead><tr><th>Staff</th>${TRAITS.map((t,i)=>`<th title="${esc(t[0])}">T${i+1}</th>`).join("")}</tr></thead><tbody>
    ${c.rows.map(r=>`<tr><td><b>${r.rank}. ${esc(r.name)}</b></td>${r.ta.map(v=>`<td>${f(v)}</td>`).join("")}</tr>`).join("")}
@@ -206,24 +206,24 @@ async function out(name,data){
   try{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:"text/csv"}));const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}catch(e){toast("Downloads aren’t available in this view")}}
 const q=v=>`"${String(v).replace(/"/g,'""')}"`;
 const TH=TRAITS.map((t,i)=>q(`T${i+1} ${t[0]}`));
-function csvSummary(c){const L=[["Rank","Staff","Role","Respondents","Overall average"].map(q).concat(TH,[1,2,3,4,5].map(i=>q("Count "+i)),[1,2,3,4,5].map(i=>q("% "+i))).join(",")];
-  c.rows.forEach(r=>L.push([r.rank,q(r.name),q(r.role),r.n,r.avg.toFixed(2),...r.ta.map(v=>v.toFixed(2)),...r.d,...r.d.map(x=>pct(x,r.tot))].join(",")));
-  L.push(["",q("ALL STAFF"),"",c.rs.length,c.overall.toFixed(2),...c.tall.map(v=>v.toFixed(2))].join(","));return L.join("\n")}
+function csvSummary(c){const L=[["Rank","Staff","Role","Respondents","Did not assist","Overall average"].map(q).concat(TH,[1,2,3,4,5].map(i=>q("Count "+i)),[1,2,3,4,5].map(i=>q("% "+i))).join(",")];
+  c.rows.forEach(r=>L.push([r.rank,q(r.name),q(r.role),r.n,r.na,r.avg.toFixed(2),...r.ta.map(v=>v.toFixed(2)),...r.d,...r.d.map(x=>pct(x,r.tot))].join(",")));
+  L.push(["",q("ALL STAFF"),"",c.rs.length,"",c.overall.toFixed(2),...c.tall.map(v=>v.toFixed(2))].join(","));return L.join("\n")}
 function csvRaw(c){const L=[["Round","Respondent","Staff"].map(q).concat(TH,[q("Comment")]).join(",")];
-  c.rs.forEach((r,i)=>c.rows.forEach(s=>{const x=r.ratings[s.id];if(x&&x.t)L.push([S.round,"R"+(i+1),q(s.name),...x.t,q(x.c||"")].join(","))}));return L.join("\n")}
+  c.rs.forEach((r,i)=>c.rows.forEach(s=>{const x=r.ratings[s.id];if(x&&x.t)L.push([S.round,"R"+(i+1),q(s.name),...x.t,q(x.c||"")].join(","));else if(x&&x.na)L.push([S.round,"R"+(i+1),q(s.name),...TRAITS.map(()=>""),q("Did not assist")].join(","))}));return L.join("\n")}
 
 /* ---------- simulate ---------- */
 const CM=["Clear explanations","Very responsive","Could communicate more","Great teamwork","Needs faster turnaround","Helpful and patient"];
 function simulate(k){const rs=S.roundStaff||[];if(!rs.length)return;
   const b={};rs.forEach(s=>b[s.id]=2.6+Math.random()*1.9);const to=TRAITS.map(()=>(Math.random()-.5)*.8);
-  for(let i=0;i<k;i++){const ratings={};rs.forEach(s=>{ratings[s.id]={t:TRAITS.map((_,j)=>Math.max(1,Math.min(5,Math.round(b[s.id]+to[j]+(Math.random()+Math.random()-1)*1.4)))),c:Math.random()<.2?CM[Math.floor(Math.random()*CM.length)]:""}});
+  for(let i=0;i<k;i++){const ratings={};rs.forEach(s=>{ratings[s.id]=Math.random()<.08?{na:true}:{t:TRAITS.map((_,j)=>Math.max(1,Math.min(5,Math.round(b[s.id]+to[j]+(Math.random()+Math.random()-1)*1.4)))),c:Math.random()<.2?CM[Math.floor(Math.random()*CM.length)]:""}});
     S.responses.push({round:S.round,token:"sim"+Math.random().toString(36).slice(2),ratings})}}
 
 /* ---------- participant ---------- */
 let pi=0,lsig="";
-const dr=id=>draft[id]||(draft[id]={t:Array(10).fill(0),c:""}),sdone=id=>dr(id).t.every(v=>v);
+const dr=id=>draft[id]||(draft[id]={t:Array(10).fill(0),c:"",na:false}),sdone=id=>dr(id).na||dr(id).t.every(v=>v);
 function updBar(){const rs=ord();if(!rs[pi]||!$("#nx"))return;const last=pi===rs.length-1,nx=$("#nx");
-  $("#pgt").textContent=`${rs.reduce((a,x)=>a+dr(x.id).t.filter(v=>v).length,0)} of ${rs.length*10} answered`;
+  $("#pgt").textContent=`${rs.reduce((a,x)=>a+(dr(x.id).na?10:dr(x.id).t.filter(v=>v).length),0)} of ${rs.length*10} answered`;
   nx.textContent=last?"Submit ratings":"Next";nx.dataset.a=last?"submit":"pnext";
   nx.disabled=last?!rs.every(x=>sdone(x.id)):!sdone(rs[pi].id);$("#bk").disabled=pi===0}
 function renderP(){
@@ -234,10 +234,11 @@ function renderP(){
   if(done){el.innerHTML=`<div class="card center p"><div class="big">✅</div><h2>Thanks, your ratings are in</h2><p class="mu">Each device can submit once per round.</p><button class="btn" data-a="newtok">Test as a new participant</button></div>`;return}
   if(pi>=rs.length)pi=0;const s=rs[pi],d=dr(s.id);
   el.innerHTML=`<div class="p"><div><div class="mu">Staff ${pi+1} of ${rs.length}</div><div style="display:flex;gap:14px;align-items:center;margin:8px 0">${av(s,"lg")}<div><h2 style="font-size:20px;margin:0">${esc(s.name)}</h2><div class="mu">${esc(s.role)}</div></div></div><p class="mu" style="margin:8px 0 0">Rate each statement from 1 (lowest) to 5 (highest).</p></div>
-  ${TRAITS.map((t,i)=>`<div class="card"><b>${i+1}. ${esc(t[0])}</b><div class="mu">${esc(t[1])}</div>
+  <button class="btn na${d.na?" on":""}" data-a="na">${d.na?"✓ Did not assist me (tap to undo)":"Did not assist me"}</button>
+  <div ${d.na?"hidden":""} style="display:grid;gap:12px">${TRAITS.map((t,i)=>`<div class="card"><b>${i+1}. ${esc(t[0])}</b><div class="mu">${esc(t[1])}</div>
    <div class="rate" role="group" aria-label="${esc(t[0])}">${[1,2,3,4,5].map(v=>`<button data-a="rate" data-i="${i}" data-v="${v}" class="${d.t[i]===v?"on":""}" aria-pressed="${d.t[i]===v}">${v}</button>`).join("")}</div>
    <div class="cap"><span>1 Lowest</span><span>5 Highest</span></div></div>`).join("")}
-  <div class="card"><label class="mu" for="cmt">Comment about ${esc(s.name)} (optional)</label><input type="text" id="cmt" data-cm="${s.id}" maxlength="140" value="${esc(d.c||"")}" style="margin-top:6px"></div></div>
+  <div class="card"><label class="mu" for="cmt">Comment about ${esc(s.name)} (optional)</label><input type="text" id="cmt" data-cm="${s.id}" maxlength="140" value="${esc(d.c||"")}" style="margin-top:6px"></div></div></div>
   <div class="bar"><div><button class="btn" id="bk" data-a="pback">Back</button><span class="mu" id="pgt" style="flex:1;text-align:center"></span><button class="btn pri" id="nx" data-a="pnext">Next</button></div></div>`;
   updBar()}
 
@@ -245,8 +246,9 @@ function renderP(){
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==="rate"){const s=ord()[pi],d=dr(s.id),v=+b.dataset.v;d.t[+b.dataset.i]=v;b.parentNode.querySelectorAll("button").forEach(x=>{const on=+x.dataset.v===v;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)});updBar();return}
+  if(a==="na"){const d=dr(ord()[pi].id);d.na=!d.na;lsig="";renderP();return}
   if(a==="pnext"||a==="pback"){pi+=a==="pnext"?1:-1;lsig="";renderP();scrollTo(0,0);return}
-  if(a==="submit"){const ratings={};(S.roundStaff||[]).forEach(s=>{const d=dr(s.id);ratings[s.id]={t:d.t.slice(),c:d.c||""}});b.disabled=true;
+  if(a==="submit"){const ratings={};(S.roundStaff||[]).forEach(s=>{const d=dr(s.id);ratings[s.id]=d.na?{na:true}:{t:d.t.slice(),c:d.c||""}});b.disabled=true;
     api("/api/submit",{method:"POST",body:{token:tok,ratings}}).then(()=>{draft={};pi=0;lsig="";S.responses=[{round:S.round,token:tok}];render();scrollTo(0,0)}).catch(e=>{toast("Couldn’t submit: "+e.message);b.disabled=false});return}
   if(a==="newtok"){tok="t"+Math.random().toString(36).slice(2);try{localStorage.setItem(TK,tok)}catch(e){}draft={};pi=0;lsig="";S.responses=[];renderP();poll();return}
   if(a==="samples"){if(S.status==="open")return toast("Close rating first");S.staff=SAMPLE.map((p,i)=>({id:"s"+i,name:p[0],role:p[1],active:i<6}))}
