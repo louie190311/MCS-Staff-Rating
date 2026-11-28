@@ -31,6 +31,6 @@ http.createServer(async(req,res)=>{
       for(const k of Object.keys(P))if(!S.staff.some(s=>s.id===k))delete P[k];
       if(b.resetResponses)S.responses=[];
       if(Array.isArray(b.addResponses))S.responses.push(...b.addResponses)}
-    return send(res,200,S)}
+    return send(res,200,{...S,ph:Object.keys(P)})}
   fs.readFile(path.join(__dirname,"index.html"),(e,d)=>{if(e)return send(res,500,"index.html missing");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});res.end(d)})
 }).listen(PORT,()=>console.log("Running on "+PORT));
