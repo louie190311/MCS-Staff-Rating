@@ -34,5 +34,5 @@ http.createServer(async(req,res)=>{
       if(b.resetResponses)S.responses=[];
       if(Array.isArray(b.addResponses))S.responses.push(...b.addResponses)}
     return send(res,200,{...S,ph:Object.keys(P)})}
-  fs.readFile(path.join(__dirname,"index.html"),(e,d)=>{if(e)return send(res,500,"index.html missing");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8"});res.end(d)})
+  fs.readFile(path.join(__dirname,"index.html"),(e,d)=>{if(e)return send(res,500,"index.html missing");res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-cache, no-store, must-revalidate"});res.end(d)})
 }).listen(PORT,()=>console.log("Running on "+PORT));
