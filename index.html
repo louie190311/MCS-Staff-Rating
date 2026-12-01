@@ -161,6 +161,7 @@ function renderResults(){
   el.innerHTML=`<div class="card"><h2>Results dashboard · Round ${S.round}</h2>
    <div class="kpi"><div><span class="mu">Overall average</span><b>${f(c.overall)}</b></div><div><span class="mu">Respondents</span><b>${c.rs.length}</b></div><div><span class="mu">Staff rated</span><b>${c.rows.length}</b></div></div>
    <div class="row" style="margin:14px 0"><button class="btn pri" data-a="png">Download chart (PNG)</button><button class="btn" data-a="csv1">Summary (CSV)</button><button class="btn" data-a="csv2">Raw responses (CSV)</button></div>
+   <details style="margin-bottom:12px"><summary>Respondent names (${c.rs.length})</summary><p class="mu">${c.rs.map(r=>esc(r.name||"Anonymous")).join(", ")||"None"}</p></details>
    <canvas id="cv" aria-label="Rating charts"></canvas>
    <h2 style="margin-top:18px">Ranking &amp; score distribution (highest first)</h2>
    <div class="tw"><table><thead><tr><th>Staff</th><th>Overall</th><th>Rated by</th><th>Did not assist</th>${[1,2,3,4,5].map(i=>`<th>${i}★</th>`).join("")}</tr></thead><tbody>
@@ -210,17 +211,17 @@ function csvSummary(c){const L=[["Rank","Staff","Role","Respondents","Did not as
   c.rows.forEach(r=>L.push([r.rank,q(r.name),q(r.role),r.n,r.na,r.avg.toFixed(2),...r.ta.map(v=>v.toFixed(2)),...r.d,...r.d.map(x=>pct(x,r.tot))].join(",")));
   L.push(["",q("ALL STAFF"),"",c.rs.length,"",c.overall.toFixed(2),...c.tall.map(v=>v.toFixed(2))].join(","));return L.join("\n")}
 function csvRaw(c){const L=[["Round","Respondent","Staff"].map(q).concat(TH,[q("Comment")]).join(",")];
-  c.rs.forEach((r,i)=>c.rows.forEach(s=>{const x=r.ratings[s.id];if(x&&x.t)L.push([S.round,"R"+(i+1),q(s.name),...x.t,q(x.c||"")].join(","));else if(x&&x.na)L.push([S.round,"R"+(i+1),q(s.name),...TRAITS.map(()=>""),q("Did not assist")].join(","))}));return L.join("\n")}
+  c.rs.forEach((r,i)=>c.rows.forEach(s=>{const x=r.ratings[s.id];if(x&&x.t)L.push([S.round,q(r.name||"R"+(i+1)),q(s.name),...x.t,q(x.c||"")].join(","));else if(x&&x.na)L.push([S.round,q(r.name||"R"+(i+1)),q(s.name),...TRAITS.map(()=>""),q("Did not assist")].join(","))}));return L.join("\n")}
 
 /* ---------- simulate ---------- */
 const CM=["Clear explanations","Very responsive","Could communicate more","Great teamwork","Needs faster turnaround","Helpful and patient"];
 function simulate(k){const rs=S.roundStaff||[];if(!rs.length)return;
   const b={};rs.forEach(s=>b[s.id]=2.6+Math.random()*1.9);const to=TRAITS.map(()=>(Math.random()-.5)*.8);
   for(let i=0;i<k;i++){const ratings={};rs.forEach(s=>{ratings[s.id]=Math.random()<.08?{na:true}:{t:TRAITS.map((_,j)=>Math.max(1,Math.min(5,Math.round(b[s.id]+to[j]+(Math.random()+Math.random()-1)*1.4)))),c:Math.random()<.2?CM[Math.floor(Math.random()*CM.length)]:""}});
-    S.responses.push({round:S.round,token:"sim"+Math.random().toString(36).slice(2),ratings})}}
+    S.responses.push({round:S.round,token:"sim"+Math.random().toString(36).slice(2),name:"Sim respondent "+(S.responses.length+1),ratings})}}
 
 /* ---------- participant ---------- */
-let pi=0,lsig="";
+let pi=0,lsig="",pname="",pgo=0;
 const dr=id=>draft[id]||(draft[id]={t:Array(10).fill(0),c:"",na:false}),sdone=id=>dr(id).na||dr(id).t.every(v=>v);
 function updBar(){const rs=ord();if(!rs[pi]||!$("#nx"))return;const last=pi===rs.length-1,nx=$("#nx");
   $("#pgt").textContent=`${rs.reduce((a,x)=>a+(dr(x.id).na?10:dr(x.id).t.filter(v=>v).length),0)} of ${rs.length*10} answered`;
@@ -228,10 +229,11 @@ function updBar(){const rs=ord();if(!rs[pi]||!$("#nx"))return;const last=pi===rs
   nx.disabled=last?!rs.every(x=>sdone(x.id)):!sdone(rs[pi].id);$("#bk").disabled=pi===0}
 function renderP(){
   const el=$("#pt"),done=S.responses.some(r=>r.token===tok&&r.round===S.round),rs=ord();
-  const sig=S.status+S.round+done+rs.length+(S.status==="waiting"?net:"");if(sig===lsig&&el.innerHTML)return;lsig=sig;
+  const sig=S.status+S.round+done+rs.length+(S.status==="waiting"?net:"")+pgo;if(sig===lsig&&el.innerHTML)return;lsig=sig;
   if(S.status==="waiting"){el.innerHTML=`<div class="card center p"><div class="big">⏳</div>${net?`<h2>Waiting for the host</h2><p>Waiting for the host to open the rating portal. Please keep this page open.</p>`:`<h2>Can’t reach the server</h2><p>Couldn’t connect to the rating portal. Retrying… If this keeps happening, tell the host.</p><p class="mu">Details: ${esc(lerr)}</p>`}</div>`;return}
   if(S.status==="results"){el.innerHTML=`<div class="card center p"><div class="big">🙏</div><h2>Rating has closed</h2><p>Thank you for taking part. The Game Master is sharing the results.</p></div>`;return}
   if(done){el.innerHTML=`<div class="card center p"><div class="big">✅</div><h2>Thanks, your ratings are in</h2><p class="mu">Each device can submit once per round.</p><button class="btn" data-a="newtok">Test as a new participant</button></div>`;return}
+  if(!pgo){el.innerHTML=`<div class="p"><div class="card"><h2>Before you start</h2><p class="mu" style="margin:0 0 10px">Please enter your name. You will rate ${rs.length} staff member${rs.length===1?"":"s"}.</p><label class="mu" for="pn">Your name</label><input type="text" id="pn" maxlength="60" value="${esc(pname)}" autocomplete="name" onkeydown="if(event.key==='Enter')document.getElementById('go').click()" style="margin:6px 0 12px"><button class="btn pri" id="go" data-a="go" ${pname.trim()?"":"disabled"} style="width:100%;padding:12px">Start rating</button></div></div>`;return}
   if(pi>=rs.length)pi=0;const s=rs[pi],d=dr(s.id);
   el.innerHTML=`<div class="p"><div><div class="mu">Staff ${pi+1} of ${rs.length}</div><div style="display:flex;gap:14px;align-items:center;margin:8px 0">${av(s,"lg")}<div><h2 style="font-size:20px;margin:0">${esc(s.name)}</h2><div class="mu">${esc(s.role)}</div></div></div><p class="mu" style="margin:8px 0 0">Rate each statement from 1 (lowest) to 5 (highest).</p></div>
   <button class="btn na${d.na?" on":""}" data-a="na">${d.na?"✓ Did not assist me (tap to undo)":"Did not assist me"}</button>
@@ -246,11 +248,12 @@ function renderP(){
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==="rate"){const s=ord()[pi],d=dr(s.id),v=+b.dataset.v;d.t[+b.dataset.i]=v;b.parentNode.querySelectorAll("button").forEach(x=>{const on=+x.dataset.v===v;x.classList.toggle("on",on);x.setAttribute("aria-pressed",on)});updBar();return}
+  if(a==="go"){if(!pname.trim())return;pgo=1;lsig="";renderP();scrollTo(0,0);return}
   if(a==="na"){const d=dr(ord()[pi].id);d.na=!d.na;lsig="";renderP();return}
   if(a==="pnext"||a==="pback"){pi+=a==="pnext"?1:-1;lsig="";renderP();scrollTo(0,0);return}
   if(a==="submit"){const ratings={};(S.roundStaff||[]).forEach(s=>{const d=dr(s.id);ratings[s.id]=d.na?{na:true}:{t:d.t.slice(),c:d.c||""}});b.disabled=true;
-    api("/api/submit",{method:"POST",body:{token:tok,ratings}}).then(()=>{draft={};pi=0;lsig="";S.responses=[{round:S.round,token:tok}];render();scrollTo(0,0)}).catch(e=>{toast("Couldn’t submit: "+e.message);b.disabled=false});return}
-  if(a==="newtok"){tok="t"+Math.random().toString(36).slice(2);try{localStorage.setItem(TK,tok)}catch(e){}draft={};pi=0;lsig="";S.responses=[];renderP();poll();return}
+    api("/api/submit",{method:"POST",body:{token:tok,name:pname.trim(),ratings}}).then(()=>{draft={};pi=0;pgo=0;lsig="";S.responses=[{round:S.round,token:tok}];render();scrollTo(0,0)}).catch(e=>{toast("Couldn’t submit: "+e.message);b.disabled=false});return}
+  if(a==="newtok"){tok="t"+Math.random().toString(36).slice(2);try{localStorage.setItem(TK,tok)}catch(e){}draft={};pi=0;pname="";pgo=0;lsig="";S.responses=[];renderP();poll();return}
   if(a==="samples"){if(S.status==="open")return toast("Close rating first");S.staff=SAMPLE.map((p,i)=>({id:"s"+i,name:p[0],role:p[1],active:i<6}))}
   else if(a==="all"||a==="none"){if(S.status==="open")return;S.staff.forEach(s=>s.active=a==="all")}
   else if(a==="rmph"){const s=S.staff.find(x=>x.id===id);delete s.pv;save({removePhoto:id});return}
@@ -268,7 +271,7 @@ document.addEventListener("click",e=>{
   else if(a==="csv2"){out(`staff-ratings-raw-round-${S.round}.csv`,csvRaw(calc()));return}
   save()});
 document.addEventListener("change",e=>{const up=e.target.dataset.up;if(up&&e.target.files[0]){const f=e.target.files[0];e.target.value="";shrink(f).then(d=>{const s=S.staff.find(x=>x.id===up);if(!s)return;s.pv=Date.now();localPh[s.id+"_"+s.pv]=d;S.ph=(S.ph||[]).concat(up);save({setPhoto:{id:up,data:d}})}).catch(()=>toast("Couldn’t read that image"));return}const id=e.target.dataset.id;if(e.target.type==="checkbox"&&id){S.staff.find(s=>s.id===id).active=e.target.checked;save()}});
-document.addEventListener("input",e=>{const id=e.target.dataset.cm;if(id)draft[id]=Object.assign(draft[id]||{},{c:e.target.value})});
+document.addEventListener("input",e=>{if(e.target.id==="pn"){pname=e.target.value;$("#go").disabled=!pname.trim();return}const id=e.target.dataset.cm;if(id)draft[id]=Object.assign(draft[id]||{},{c:e.target.value})});
 $("#add").addEventListener("submit",e=>{e.preventDefault();const n=$("#an").value.trim();if(!n)return;
   if(S.status==="open")return toast("Close rating first");if(S.staff.length>=20)return toast("Roster is full (20 max)");
   S.staff.push({id:"s"+Date.now().toString(36),name:n,role:$("#ar").value.trim()||"Technical Staff",active:true});$("#an").value="";$("#ar").value="";save()});

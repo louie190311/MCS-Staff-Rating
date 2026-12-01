@@ -14,12 +14,13 @@ http.createServer(async(req,res)=>{
     if(S.status!=="open")return send(res,400,"Rating is closed");
     if(typeof b.token!=="string"||!b.token||b.token.length>64)return send(res,400,"Bad token");
     if(S.responses.some(r=>r.token===b.token&&r.round===S.round))return send(res,200,{ok:true,dup:true});
+    const name=String(b.name||"").trim().slice(0,60);if(!name)return send(res,400,"Name required");
     const ratings={};
     for(const s of S.roundStaff){const x=b.ratings&&b.ratings[s.id];
       if(x&&x.na===true){ratings[s.id]={na:true};continue}
       if(!x||!Array.isArray(x.t)||x.t.length!==10||!x.t.every(v=>Number.isInteger(v)&&v>=1&&v<=5))return send(res,400,"Incomplete ratings");
       ratings[s.id]={t:x.t,c:String(x.c||"").slice(0,140)}}
-    S.responses.push({round:S.round,token:b.token,ratings});return send(res,200,{ok:true})}
+    S.responses.push({round:S.round,token:b.token,name,ratings});return send(res,200,{ok:true})}
   if(u.pathname==="/api/gm"){
     if(req.headers["x-gm-pin"]!==PIN)return send(res,401,"Wrong PIN");
     if(req.method==="POST"){const b=await body(req);
